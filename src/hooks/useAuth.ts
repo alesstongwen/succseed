@@ -6,13 +6,30 @@ export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  // True when startup is taking unusually long (backend slow or unreachable).
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
+    // If the backend is unreachable, getSession() can keep retrying in the background
+    // for a long time. Never leave the user on a bare spinner: flag "slow" after 4s and
+    // fall through to the normal screens after 10s. If the session resolves later, the
+    // listeners below still pick it up, so the app recovers on its own.
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
+    const giveUpTimer = setTimeout(() => setLoading(false), 10000);
+    const startupDone = () => {
+      clearTimeout(slowTimer);
+      clearTimeout(giveUpTimer);
+      setSlow(false);
       setLoading(false);
-    });
+    };
+
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        setSession(session);
+        setUser(session?.user ?? null);
+      })
+      .catch(() => {})
+      .finally(startupDone);
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
@@ -28,12 +45,14 @@ export function useAuth() {
         supabase.auth.getSession().then(({ data: { session } }) => {
           setSession(session);
           setUser(session?.user ?? null);
-        });
+        }).catch(() => {});
       }
     }
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      clearTimeout(slowTimer);
+      clearTimeout(giveUpTimer);
       subscription.unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -41,5 +60,5 @@ export function useAuth() {
 
   const signOut = () => supabase.auth.signOut();
 
-  return { user, session, loading, signOut };
+  return { user, session, loading, slow, signOut };
 }

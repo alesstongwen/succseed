@@ -58,7 +58,7 @@ function AcceptInviteWrapper() {
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, slow } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -73,8 +73,13 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-stone-50 px-6 text-center">
         <div className="w-10 h-10 border-4 border-leaf-600 border-t-transparent rounded-full animate-spin" />
+        {slow && (
+          <p className="text-sm text-stone-500">
+            Still connecting… this is taking longer than usual. Check your connection.
+          </p>
+        )}
       </div>
     );
   }
