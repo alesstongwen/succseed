@@ -1,5 +1,13 @@
 import { useState } from 'react';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
+
+// "Failed to fetch" means nothing to a user; say what actually happened.
+function friendlyError(err: { message: string }) {
+  return isAuthRetryableFetchError(err)
+    ? "Can't reach the server right now. Check your connection and try again in a moment."
+    : err.message;
+}
 
 export default function Auth() {
   const [email, setEmail] = useState('');
@@ -22,7 +30,7 @@ export default function Auth() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
     } else {
       setSent(true);
     }
@@ -42,7 +50,7 @@ export default function Auth() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
       setVerifying(false);
     }
     // on success, onAuthStateChange in useAuth fires and logs the user in automatically

@@ -1,7 +1,14 @@
-const CACHE = 'succseed-v1';
+// Bumping this name makes every device drop its old cache on the next visit.
+const CACHE = 'succseed-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) =>
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  )
+);
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
@@ -21,7 +28,11 @@ self.addEventListener('fetch', (e) => {
       const cached = await cache.match(e.request);
       if (cached) return cached;
       const res = await fetch(e.request);
-      cache.put(e.request, res.clone());
+      // Only cache real assets. Vercel answers a missing path (e.g. a JS file from a
+      // previous deploy) with index.html and a 200; caching that would serve HTML in
+      // place of the script and leave the app blank until the cache is cleared.
+      const type = res.headers.get('content-type') || '';
+      if (res.ok && !type.includes('text/html')) cache.put(e.request, res.clone());
       return res;
     })
   );
