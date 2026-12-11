@@ -1,0 +1,34 @@
+# Supabase pauses free projects after about a week with no activity.
+# This sends one small read request every 3 days so the project never goes idle.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL       e.g. https://abcdefgh.supabase.co
+#   SUPABASE_ANON_KEY  the public anon key (same value as VITE_SUPABASE_ANON_KEY)
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '17 9 */3 * *' # 09:17 UTC every 3 days
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          # A tiny database read. Row-level security returns no rows to the anon key,
+          # but the request still counts as activity.
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/plants?select=id&limit=1" > /dev/null
+          echo "Supabase responded OK"
